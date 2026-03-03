@@ -3,4 +3,8 @@ nltk
 wordfreq
 textstat
 pyphen
+torch
+transformers
+accelerate
+sentencepiece
 

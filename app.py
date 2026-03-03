@@ -1,7 +1,7 @@
 import streamlit as st
 
-from nlp_pipeline import analyze_text
-from utils import get_syllable_breakdown, get_base64_font
+from nlp_pipeline import analyze_text, simplify_with_transformer
+from utils import get_base64_font, get_syllable_breakdown
 
 
 def apply_accessibility_settings() -> None:
@@ -37,45 +37,43 @@ def render_app() -> None:
 
     apply_accessibility_settings()
 
+    st.sidebar.header("⚙️ Simplification")
+    strength = st.sidebar.radio(
+        "Strength",
+        options=["Light (1 pass)", "Strong (2 passes)"],
+        index=1,
+        help="Strong runs the model twice for more simplification.",
+    )
+    passes = 2 if "Strong" in strength else 1
+
     st.title("📖 NLP-Based Reading Assistant")
     text = st.text_area("Enter your text below:", height=200)
 
-    if st.button("Analyze & Simplify") and text:
-        # 1. Get Analysis
-        difficult_words, suggestions_dict = analyze_text(text)
+    if st.button("Simplify with AI") and text:
+        try:
+            with st.spinner("Simplifying with transformer model… (first run may download the model)"):
+                simplified = simplify_with_transformer(text, passes=passes)
+        except Exception as e:
+            st.error(f"Simplification failed: {e}")
+            st.stop()
 
-        # 2. Layout
-        col1, col2 = st.columns([1, 2])
-
+        col1, col2 = st.columns(2)
         with col1:
-            st.subheader("🔍 Difficult Words")
-            for word in difficult_words:
-                suggestion = (
-                    f" ➡️ **{suggestions_dict[word][0]}**"
-                    if word in suggestions_dict and suggestions_dict[word]
-                    else ""
-                )
-                st.write(
-                    f"🔹 **{word}**{suggestion} (`{get_syllable_breakdown(word)}`)"
-                )
-
+            st.subheader("📄 Original")
+            st.text_area("", value=text, height=300, disabled=True, label_visibility="collapsed")
         with col2:
-            st.subheader("✨ Simplified & Accessible Text")
+            st.subheader("✨ Simplified")
+            st.text_area("", value=simplified, height=300, disabled=True, label_visibility="collapsed")
 
-            # Build highlighted paragraph
-            display_text = text
-            for word, suggestions in suggestions_dict.items():
-                display_text = display_text.replace(
-                    word,
-                    "<mark style='background-color: #fde047; padding: 0 4px; border-radius: 4px;'>"
-                    f"{suggestions[0]}"
-                    "</mark>",
-                )
+        if simplified.strip() == text.strip():
+            st.info("No changes were made. The model often keeps text the same when it’s already simple or very short. Try a longer sentence with harder words (e.g. *The ramifications of this convoluted explanation were incomprehensible*).")
 
-            st.markdown(f"--- \n {display_text}", unsafe_allow_html=True)
-            st.info(
-                "💡 Tip: The highlighted words are the contextually simpler alternatives."
-            )
+        # Optional: list complex words in the original (informational)
+        difficult_words, _ = analyze_text(text)
+        if difficult_words:
+            with st.expander("🔍 Complex words in original (for reference)"):
+                for word in sorted(difficult_words, key=str.lower):
+                    st.write(f"• **{word}** — syllables: `{get_syllable_breakdown(word)}`")
 
 
 if __name__ == "__main__":
